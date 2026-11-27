@@ -1,32 +1,45 @@
 # VQ-sDFT — Agent Notes
 
+Embedded-friendly C port of TF3RDL's Variable-Q Sliding DFT: per-sample O(1)
+update per band, so each band (e.g. one per semitone) has its own bandwidth.
+Targets Raspberry Pi Pico (benchmark only) and Linux.
+
 ## Build
 
 ```sh
-make                    # Linux: benchmark + music-spectrum (needs libasound)
+make                    # Linux: benchmark + music-spectrum (needs libasound and libws2811)
+make benchmark          # core only, no ALSA/LED deps
 make clean              # removes *.d, *.o, benchmark, music-spectrum
 make pretty             # clang-format -i on all .c/.h
 ```
 
-Pico build requires `pico-sdk` and `picotool`:
+No test suite. `./benchmark` prints samples/sec in an infinite loop (Ctrl+C to stop).
+
+Pico build requires `pico-sdk` and `picotool`; it builds only `benchmark`:
 
 ```sh
 cmake -DPICO_SDK_PATH=.../pico-sdk -DPICO_BOARD=pico2 -B build
 cmake --build build
+picotool load -f build/benchmark.uf2
 ```
 
 ## Architecture
 
-- **Core library:** `vqsdft.c/h` — static allocation only (`MAX_BANDS=64`, `BUFFER_SIZE=8192`). No dynamic memory.
+- **Core library:** `vqsdft.c/h` — static allocation only (`MAX_BANDS=64`, `MAX_KERNEL_LEN=4`, `BUFFER_SIZE=8192`). No dynamic memory.
+  - `vqsdft_init` precomputes per-band coefficients; on bad config it prints and calls `exit()` (codes 1–3) instead of returning an error.
+  - `vqsdft_analyze_block` pushes samples into a shared ring buffer; `spectrum_data[]` holds the **peak** magnitude per band over that block (max of |X|² across samples, then sqrt).
 - **Helper:** `12tet.c/h` — generates 12-TET frequency bands from a MIDI note.
-- **Input abstraction:** `input.h` with `input-alsa.c` (Linux ALSA) and `input-file.c`.
-- **Entry points:** `benchmark.c` (throughput, infinite loop), `music-spectrum.c` (ALSA live audio → WS2811 LED strip).
+- **Input abstraction:** `input.h` (`input_open/read/close`) with two interchangeable implementations — link exactly one:
+  - `input-alsa.c` — S16_LE mono capture converted to float; at most 1024 frames per read.
+  - `input-file.c` — raw native-endian float32 mono from a file, or stdin when no source is given. Not in any Makefile target; swap it for `input-alsa.o` in the `music-spectrum` link line to debug with recorded audio.
+- **Entry points:** `benchmark.c` (throughput, synthetic 440 Hz sine), `music-spectrum.c` (live audio → WS2811 LED strip).
 
 ## Gotchas
 
 - `BUFFER_SIZE` must be a power of two (uses bitmask wrap-around).
+- Band period = `sample_rate / (|hi - lo| + 1/time_res)` must stay below `BUFFER_SIZE`; kernel length = `2*window_len - 1` must stay ≤ `MAX_KERNEL_LEN`. Lower sample rates or longer `time_res` hit these limits.
 - All buffers are stack/static sized at compile time — changing `MAX_BANDS`, `MAX_KERNEL_LEN`, or `BUFFER_SIZE` affects all modules.
-- `music-spectrum` defaults to ALSA device `plug:dsnoop`; pass a custom device as argument.
-- WS2811 config in `music-spectrum.c`: GPIO pin 12, 128 LEDs (64 bands × 2), DMA channel 10, needs `-lws2811` (https://github.com/jgarff/rpi_ws281x).
+- `music-spectrum` defaults to ALSA device `plug:dsnoop`; pass a custom device as argument. Runs at 24 kHz, 240-sample blocks, 64 bands from MIDI 35 (B1).
+- WS2811 config in `music-spectrum.c`: GPIO pin 12, 128 LEDs (64 bands × 2), GRB strip, DMA channel 10, needs `-lws2811` (https://github.com/jgarff/rpi_ws281x).
 - Signal handling lives in `music-spectrum.c` (not `input-alsa.c`) — manages LED lifecycle and clean exit.
-- Pico build defines `TARGET_PICO`, which swaps the timer and stdio setup in `benchmark.c`.
+- Pico build defines `TARGET_PICO`, which swaps the timer and stdio setup in `benchmark.c` and lowers its rate to 11025 Hz (Linux: 44100 Hz).
