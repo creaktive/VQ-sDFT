@@ -31,13 +31,13 @@ picotool load -f build/benchmark.uf2
 - **Helper:** `12tet.c/h` — generates 12-TET frequency bands from a MIDI note.
 - **Input abstraction:** `input.h` (`input_open/read/close`) with two interchangeable implementations — link exactly one:
   - `input-alsa.c` — S16_LE mono capture converted to float; at most 1024 frames per read.
-  - `input-file.c` — raw native-endian float32 mono from a file, or stdin when no source is given. Not in any Makefile target; swap it for `input-alsa.o` in the `music-spectrum` link line to debug with recorded audio.
+  - `input-file.c` — raw native-endian float32 mono from a file, or stdin when no source is given. Not in any Makefile target; swap it for `input-alsa.o` in the `music-spectrum` link line to debug with recorded audio (still needs the Pi and LED strip, since `ws2811_init` runs before any input is read).
 - **Entry points:** `benchmark.c` (throughput, synthetic 440 Hz sine), `music-spectrum.c` (live audio → WS2811 LED strip).
 
 ## Gotchas
 
 - `BUFFER_SIZE` must be a power of two (uses bitmask wrap-around).
-- Band period = `sample_rate / (|hi - lo| + 1/time_res)` must stay below `BUFFER_SIZE`; kernel length = `2*window_len - 1` must stay ≤ `MAX_KERNEL_LEN`. Lower sample rates or longer `time_res` hit these limits.
+- Band period = `sample_rate / (|hi - lo| + 1/time_res)` must stay below `BUFFER_SIZE`; kernel length = `2*window_len - 1` must stay ≤ `MAX_KERNEL_LEN`. Higher sample rates, longer `time_res` or narrower bands hit the period limit (`exit(2)`); `window_len > 2` hits the kernel limit (`exit(3)`).
 - All buffers are stack/static sized at compile time — changing `MAX_BANDS`, `MAX_KERNEL_LEN`, or `BUFFER_SIZE` affects all modules.
 - `music-spectrum` defaults to ALSA device `plug:dsnoop`; pass a custom device as argument. Runs at 24 kHz, 240-sample blocks, 64 bands from MIDI 35 (B1).
 - WS2811 config in `music-spectrum.c`: GPIO pin 12, 128 LEDs (64 bands × 2), GRB strip, DMA channel 10, needs `-lws2811` (https://github.com/jgarff/rpi_ws281x).
