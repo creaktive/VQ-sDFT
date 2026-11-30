@@ -8,7 +8,7 @@
 
 // Configuration limits to ensure static sizing without dynamic calls
 #define MAX_BANDS 64
-#define MAX_KERNEL_LEN 4 // e.g., window size 2 * 2 = 4 max indices
+#define MAX_KERNEL_LEN 3 // 2 * window_len - 1, for window_len = 2
 
 /* Ring buffer accessors - macros for branchless wrap-around.
  * BUFFER_WRITE(v, s) inserts s at the latest position, increments index.
@@ -16,8 +16,10 @@
  */
 #define BUFFER_SIZE 8192 // must be a power of two!
 #define BUFFER_MASK (BUFFER_SIZE - 1)
-#define BUFFER_WRITE(v, s) ((v->buffer)[(v->buffer_idx++) & BUFFER_MASK] = (s))
-#define BUFFER_READN(v, n) ((v->buffer)[(v->buffer_idx + (~n)) & BUFFER_MASK])
+#define BUFFER_WRITE(v, s)                                                     \
+  (((v)->buffer)[((v)->buffer_idx++) & BUFFER_MASK] = (s))
+#define BUFFER_READN(v, n)                                                     \
+  (((v)->buffer)[((v)->buffer_idx + ~(unsigned)(n)) & BUFFER_MASK])
 
 // Frequency Band configuration
 typedef struct {
@@ -37,9 +39,7 @@ typedef struct {
   float gains[MAX_KERNEL_LEN];
 
   // Filter states
-  complex float coeffs1[MAX_KERNEL_LEN];
   complex float coeffs2[MAX_KERNEL_LEN];
-  complex float coeffs3[MAX_KERNEL_LEN];
   complex float coeffs4[MAX_KERNEL_LEN];
   complex float coeffs5[MAX_KERNEL_LEN];
 } sDFT_Coeff;
@@ -50,7 +50,7 @@ typedef struct {
   int num_coeffs;
 
   float buffer[BUFFER_SIZE]; // sample history
-  int buffer_idx;
+  unsigned buffer_idx;       // wraps at 2^32, a multiple of BUFFER_SIZE
 
   float spectrum_data[MAX_BANDS]; // Output array (magnitude)
 } VQsDFT;

@@ -4,7 +4,7 @@
  * https://gist.github.com/TF3RDL/1810c570bad4f75f77941c981c65723f by TF3RDL
  * This algorithm is derived from the paper "Application of Improved Sliding DFT
  * Algorithm for Non-Integer k" by Carl Q. Howard
- * (https://acoustics.asn.au/conference_proceedings/AAS2021/papers/p6>
+ * (https://acoustics.asn.au/conference_proceedings/AAS2021/papers/p60.pdf)
  */
 
 #include <stdio.h>
@@ -48,9 +48,7 @@ void vqsdft_init(VQsDFT *v, const FreqBand *bands, int num_bands,
 
     // Reset filter state arrays
     for (int j = 0; j < coeff->kernel_len; j++) {
-      coeff->coeffs1[j] = 0.0f + 0.0f * I;
       coeff->coeffs2[j] = 0.0f + 0.0f * I;
-      coeff->coeffs3[j] = 0.0f + 0.0f * I;
       coeff->coeffs4[j] = 0.0f + 0.0f * I;
       coeff->coeffs5[j] = 0.0f + 0.0f * I;
     }
@@ -91,13 +89,11 @@ void vqsdft_analyze_block(VQsDFT *v, const float *samples, int num_samples) {
         float complex comb = buf_latest * coeff->fiddles[j] - buf_oldest;
         float complex c1 = comb * coeff->twiddles[j] - coeff->coeffs2[j];
 
-        coeff->coeffs1[j] = c1;
         coeff->coeffs2[j] = comb;
 
         float complex c3 =
             c1 + coeff->reson_coeffs[j] * coeff->coeffs4[j] - coeff->coeffs5[j];
 
-        coeff->coeffs3[j] = c3;
         coeff->coeffs5[j] = coeff->coeffs4[j];
         coeff->coeffs4[j] = c3;
 

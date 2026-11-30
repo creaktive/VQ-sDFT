@@ -25,7 +25,7 @@ picotool load -f build/benchmark.uf2
 
 ## Architecture
 
-- **Core library:** `vqsdft.c/h` — static allocation only (`MAX_BANDS=64`, `MAX_KERNEL_LEN=4`, `BUFFER_SIZE=8192`). No dynamic memory.
+- **Core library:** `vqsdft.c/h` — static allocation only (`MAX_BANDS=64`, `MAX_KERNEL_LEN=3`, `BUFFER_SIZE=8192`). No dynamic memory.
   - `vqsdft_init` precomputes per-band coefficients; on bad config it prints and calls `exit()` (codes 1–3) instead of returning an error.
   - `vqsdft_analyze_block` pushes samples into a shared ring buffer; `spectrum_data[]` holds the **peak** magnitude per band over that block (max of |X|² across samples, then sqrt).
 - **Helper:** `12tet.c/h` — generates 12-TET frequency bands from a MIDI note.
