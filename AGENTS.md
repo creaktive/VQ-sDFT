@@ -40,7 +40,7 @@ picotool load -f build/benchmark.uf2
 
 - `BUFFER_SIZE` must be a power of two (uses bitmask wrap-around).
 - Band period = `sample_rate / (|hi - lo| + 1/time_res)` must stay below `BUFFER_SIZE`; kernel length = `2*window_len - 1` must stay ≤ `MAX_KERNEL_LEN`. Higher sample rates, longer `time_res` or narrower bands hit the period limit (`exit(2)`); `window_len > 2` hits the kernel limit (`exit(3)`).
-- All buffers are stack/static sized at compile time — changing `MAX_BANDS`, `MAX_KERNEL_LEN`, or `BUFFER_SIZE` affects all modules.
+- All buffers are sized at compile time — changing `MAX_BANDS`, `MAX_KERNEL_LEN`, or `BUFFER_SIZE` affects all modules. The analyzer (`sizeof(VQsDFT)`: ~52 KB double, ~43 KB float) and other large buffers in `main()` are `static`: the Pico stack is far smaller. Keep new ones static too.
 - `music-spectrum` defaults to ALSA device `plug:dsnoop`; pass a custom device as argument. Its analysis settings (24 kHz, 240-sample blocks, 64 one-semitone bands from MIDI 35 (B1), time_res 0.1, LED threshold) live in `spectrum-config.h`, shared with `test.c`; change them there and run `make test`.
 - WS2811 config in `music-spectrum.c`: GPIO pin 12, 128 LEDs (64 bands × 2), GRB strip, DMA channel 10, needs `-lws2811` (https://github.com/jgarff/rpi_ws281x).
 - Signal handling lives in `music-spectrum.c` (not `input-alsa.c`) — manages LED lifecycle and clean exit.
