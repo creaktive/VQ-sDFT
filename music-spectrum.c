@@ -102,13 +102,13 @@ int main(int argc, char *argv[]) {
   input_open(argc == 2 ? argv[1] : NULL, SAMPLE_RATE);
 
   static FreqBand bands[BANDS];
-  generate_12tet_bands(bands, START_MIDI_NOTE, BANDS, 0.0);
+  generate_12tet_bands(bands, START_MIDI_NOTE, BANDS, 1.0); // 1 semitone
 
   static float window[2] = {1.0, 0.5};
 
   static VQsDFT dft_instance;
   vqsdft_init(&dft_instance, bands, BANDS, window, 2,
-              0.1f, // temporal smoothing window in seconds
+              0.1f, // adds 1/time_res Hz to every band's width
               SAMPLE_RATE);
 
   static float samples[BLOCK_SIZE];
