@@ -21,6 +21,7 @@ void vqsdft_init(VQsDFT *v, const FreqBand *bands, int num_bands,
   }
   v->num_coeffs = num_bands;
   v->buffer_idx = 0;
+  v->anchor_band = 0;
 
   for (int i = 0; i < BUFFER_SIZE; i++)
     v->buffer[i] = 0.0f;
@@ -48,28 +49,46 @@ void vqsdft_init(VQsDFT *v, const FreqBand *bands, int num_bands,
 
     // Reset filter state arrays
     for (int j = 0; j < coeff->kernel_len; j++) {
-      coeff->coeffs2[j] = 0.0f + 0.0f * I;
-      coeff->coeffs4[j] = 0.0f + 0.0f * I;
-      coeff->coeffs5[j] = 0.0f + 0.0f * I;
+      coeff->coeffs2[j] = 0.0;
+      coeff->coeffs4[j] = 0.0;
+      coeff->coeffs5[j] = 0.0;
     }
 
     for (int i = min_idx; i < max_idx && (i - min_idx) < MAX_KERNEL_LEN; i++) {
       int j = i - min_idx;
 
-      float amplitude = window[abs(i)] * (float)(-(abs(i) % 2) * 2 + 1);
-      float k =
-          bands[b].ctr * (float)coeff->period / (float)sample_rate + (float)i;
-      float fid = -2.0f * (float)M_PI * k;
-      float twid = 2.0f * (float)M_PI * k / (float)coeff->period;
-      float reson = 2.0f * cosf(twid);
+      double amplitude = window[abs(i)] * (double)(-(abs(i) % 2) * 2 + 1);
+      double k = (double)bands[b].ctr * coeff->period / sample_rate + i;
+      double fid = -2.0 * M_PI * k;
+      double twid = 2.0 * M_PI * k / coeff->period;
+      double reson = 2.0 * cos(twid);
 
-      coeff->fiddles[j] = cosf(fid) + sinf(fid) * I;
-      coeff->twiddles[j] = cosf(twid) + sinf(twid) * I;
-      coeff->reson_coeffs[j] = reson;
-      coeff->gains[j] = amplitude / (float)coeff->period;
+      coeff->fiddles[j] = (complex VQ_REAL)(cos(fid) + sin(fid) * I);
+      coeff->twiddles[j] = (complex VQ_REAL)(cos(twid) + sin(twid) * I);
+      coeff->reson_coeffs[j] = (VQ_REAL)reson;
+      coeff->gains[j] = (VQ_REAL)(amplitude / coeff->period);
     }
   }
 }
+
+#ifdef VQSDFT_FLOAT
+// Reset the band's state to the exact DFT of its window,
+// X(n) = sum_p x(n-N+1+p) e^{-j theta p} (p = 0 oldest), and
+// X(n-1) = X(n) e^{-j theta} - comb(n), from X(n) = e^{j theta}(X(n-1)+comb(n))
+static void reanchor(VQsDFT *v, sDFT_Coeff *coeff) {
+  int N = coeff->period;
+  for (int j = 0; j < coeff->kernel_len; j++) {
+    complex float rot = conjf(coeff->twiddles[j]); // e^{-j theta}
+    complex float r = 1.0f, X = 0.0f;
+    for (int p = 0; p < N; p++) {
+      X += BUFFER_READN(v, N - 1 - p) * r;
+      r *= rot;
+    }
+    coeff->coeffs4[j] = X;
+    coeff->coeffs5[j] = X * rot - coeff->coeffs2[j];
+  }
+}
+#endif
 
 void vqsdft_analyze_block(VQsDFT *v, const float *samples, int num_samples) {
   for (int i = 0; i < v->num_coeffs; i++)
@@ -83,15 +102,15 @@ void vqsdft_analyze_block(VQsDFT *v, const float *samples, int num_samples) {
       sDFT_Coeff *coeff = &v->coeffs[i];
       float buf_oldest = BUFFER_READN(v, coeff->period);
 
-      float complex sum = 0.0f;
+      complex VQ_REAL sum = 0.0f;
 
       for (int j = 0; j < coeff->kernel_len; j++) {
-        float complex comb = buf_latest * coeff->fiddles[j] - buf_oldest;
-        float complex c1 = comb * coeff->twiddles[j] - coeff->coeffs2[j];
+        complex VQ_REAL comb = buf_latest * coeff->fiddles[j] - buf_oldest;
+        complex VQ_REAL c1 = comb * coeff->twiddles[j] - coeff->coeffs2[j];
 
         coeff->coeffs2[j] = comb;
 
-        float complex c3 =
+        complex VQ_REAL c3 =
             c1 + coeff->reson_coeffs[j] * coeff->coeffs4[j] - coeff->coeffs5[j];
 
         coeff->coeffs5[j] = coeff->coeffs4[j];
@@ -100,7 +119,8 @@ void vqsdft_analyze_block(VQsDFT *v, const float *samples, int num_samples) {
         sum += c3 * coeff->gains[j];
       }
 
-      float mag_sq = crealf(sum) * crealf(sum) + cimagf(sum) * cimagf(sum);
+      float mag_sq =
+          (float)(__real__ sum * __real__ sum + __imag__ sum * __imag__ sum);
       if (v->spectrum_data[i] < mag_sq)
         v->spectrum_data[i] = mag_sq;
     }
@@ -108,4 +128,9 @@ void vqsdft_analyze_block(VQsDFT *v, const float *samples, int num_samples) {
 
   for (int i = 0; i < v->num_coeffs; i++)
     v->spectrum_data[i] = sqrtf(v->spectrum_data[i]);
+
+#ifdef VQSDFT_FLOAT
+  reanchor(v, &v->coeffs[v->anchor_band]);
+  v->anchor_band = (v->anchor_band + 1) % v->num_coeffs;
+#endif
 }

@@ -27,6 +27,7 @@ picotool load -f build/benchmark.uf2
 
 - **Core library:** `vqsdft.c/h` — static allocation only (`MAX_BANDS=64`, `MAX_KERNEL_LEN=3`, `BUFFER_SIZE=8192`). No dynamic memory.
   - `vqsdft_init` precomputes per-band coefficients; on bad config it prints and calls `exit()` (codes 1–3) instead of returning an error.
+  - Filter math is `double` on hosts (float32 drifts: poles sit on the unit circle, so band levels stick on). With `VQSDFT_FLOAT` (set by `TARGET_PICO`) it is `float`, and each block re-anchors one band to the exact DFT of its window from the ring buffer; worst error ~0.013 at full scale, ≤ 0.64 s at 24 kHz/240-sample blocks.
   - `vqsdft_analyze_block` pushes samples into a shared ring buffer; `spectrum_data[]` holds the **peak** magnitude per band over that block (max of |X|² across samples, then sqrt).
 - **Helper:** `12tet.c/h` — generates 12-TET frequency bands from a MIDI note.
 - **Input abstraction:** `input.h` (`input_open/read/close`) with two interchangeable implementations — link exactly one:
@@ -42,4 +43,4 @@ picotool load -f build/benchmark.uf2
 - `music-spectrum` defaults to ALSA device `plug:dsnoop`; pass a custom device as argument. Runs at 24 kHz, 240-sample blocks, 64 bands from MIDI 35 (B1).
 - WS2811 config in `music-spectrum.c`: GPIO pin 12, 128 LEDs (64 bands × 2), GRB strip, DMA channel 10, needs `-lws2811` (https://github.com/jgarff/rpi_ws281x).
 - Signal handling lives in `music-spectrum.c` (not `input-alsa.c`) — manages LED lifecycle and clean exit.
-- Pico build defines `TARGET_PICO`, which swaps the timer and stdio setup in `benchmark.c` and lowers its rate to 11025 Hz (Linux: 44100 Hz).
+- Pico build defines `TARGET_PICO`, which swaps the timer and stdio setup in `benchmark.c`, lowers its rate to 11025 Hz (Linux: 44100 Hz) and switches the core to float (Cortex-M33 has no double FPU; double measured ~10× slower). `CMakeLists.txt` adds `-ffast-math` like the Makefile; without it complex multiply calls `__mulsc3`.
