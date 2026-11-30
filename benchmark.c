@@ -53,17 +53,17 @@ int main(void) {
   stdio_init_all();
 #endif
 
-  FreqBand bands[BANDS];
+  static FreqBand bands[BANDS];
   generate_12tet_bands(bands, 36, BANDS, 0.0);
 
-  float window[2] = {1.0f, 0.5f};
+  static float window[2] = {1.0f, 0.5f};
 
-  VQsDFT dft_instance;
+  static VQsDFT dft_instance;
   vqsdft_init(&dft_instance, bands, BANDS, window, 2,
               0.1f, // temporal smoothing window in seconds
               SAMPLE_RATE);
 
-  float samples[BLOCK_SIZE];
+  static float samples[BLOCK_SIZE];
 
   while (true) {
     benchmark_start();

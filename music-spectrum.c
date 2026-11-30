@@ -74,7 +74,7 @@ static void signal_handler(int signum) {
 
 int main(int argc, char *argv[]) {
   ws2811_return_t ret;
-  ws2811_t ledstring = {
+  static ws2811_t ledstring = {
       .freq = WS2811_TARGET_FREQ,
       .dmanum = DMA_CHANNEL,
       .channel =
@@ -101,17 +101,17 @@ int main(int argc, char *argv[]) {
 
   input_open(argc == 2 ? argv[1] : NULL, SAMPLE_RATE);
 
-  FreqBand bands[BANDS];
+  static FreqBand bands[BANDS];
   generate_12tet_bands(bands, START_MIDI_NOTE, BANDS, 0.0);
 
-  float window[2] = {1.0, 0.5};
+  static float window[2] = {1.0, 0.5};
 
-  VQsDFT dft_instance;
+  static VQsDFT dft_instance;
   vqsdft_init(&dft_instance, bands, BANDS, window, 2,
               0.1f, // temporal smoothing window in seconds
               SAMPLE_RATE);
 
-  float samples[BLOCK_SIZE];
+  static float samples[BLOCK_SIZE];
 
   while (running) {
     ssize_t len;
