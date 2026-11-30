@@ -3,5 +3,7 @@
 benchmark
 doorbell
 music-spectrum
+test-double
+test-float
 build/
 .claude/

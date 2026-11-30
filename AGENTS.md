@@ -9,11 +9,12 @@ Targets Raspberry Pi Pico (benchmark only) and Linux.
 ```sh
 make                    # Linux: benchmark + music-spectrum (needs libasound and libws2811)
 make benchmark          # core only, no ALSA/LED deps
-make clean              # removes *.d, *.o, benchmark, music-spectrum
+make test               # test.c in double and VQSDFT_FLOAT (Pico) modes, ~5 s
+make clean              # removes *.d, *.o, benchmark, music-spectrum, test binaries
 make pretty             # clang-format -i on all .c/.h
 ```
 
-No test suite. `./benchmark` prints samples/sec in an infinite loop (Ctrl+C to stop).
+`make test` runs `test.c` at the `music-spectrum` settings: on-pitch calibration, no gaps between notes, identical state for any block size, levels matching an exact DFT through a 60 s held chord, and all bands dark in the silence after it (catches float drift and re-anchor bugs). `./benchmark` prints samples/sec in an infinite loop (Ctrl+C to stop).
 
 Pico build requires `pico-sdk` and `picotool`; it builds only `benchmark`:
 
@@ -40,7 +41,7 @@ picotool load -f build/benchmark.uf2
 - `BUFFER_SIZE` must be a power of two (uses bitmask wrap-around).
 - Band period = `sample_rate / (|hi - lo| + 1/time_res)` must stay below `BUFFER_SIZE`; kernel length = `2*window_len - 1` must stay ≤ `MAX_KERNEL_LEN`. Higher sample rates, longer `time_res` or narrower bands hit the period limit (`exit(2)`); `window_len > 2` hits the kernel limit (`exit(3)`).
 - All buffers are stack/static sized at compile time — changing `MAX_BANDS`, `MAX_KERNEL_LEN`, or `BUFFER_SIZE` affects all modules.
-- `music-spectrum` defaults to ALSA device `plug:dsnoop`; pass a custom device as argument. Runs at 24 kHz, 240-sample blocks, 64 bands from MIDI 35 (B1).
+- `music-spectrum` defaults to ALSA device `plug:dsnoop`; pass a custom device as argument. Its analysis settings (24 kHz, 240-sample blocks, 64 one-semitone bands from MIDI 35 (B1), time_res 0.1, LED threshold) live in `spectrum-config.h`, shared with `test.c`; change them there and run `make test`.
 - WS2811 config in `music-spectrum.c`: GPIO pin 12, 128 LEDs (64 bands × 2), GRB strip, DMA channel 10, needs `-lws2811` (https://github.com/jgarff/rpi_ws281x).
 - Signal handling lives in `music-spectrum.c` (not `input-alsa.c`) — manages LED lifecycle and clean exit.
 - Pico build defines `TARGET_PICO`, which swaps the timer and stdio setup in `benchmark.c`, lowers its rate to 11025 Hz (Linux: 44100 Hz) and switches the core to float (Cortex-M33 has no double FPU; double measured ~10× slower). `CMakeLists.txt` adds `-ffast-math` like the Makefile; without it complex multiply calls `__mulsc3`.

@@ -6,14 +6,10 @@
 
 #include "12tet.h"
 #include "input.h"
+#include "spectrum-config.h"
 #include "vqsdft.h"
 
-#define SAMPLE_RATE 24000
-#define BLOCK_SIZE 240
 #define BANDS MAX_BANDS
-
-#define THRESHOLD 0.015f
-#define START_MIDI_NOTE 35
 
 #define GPIO_PIN 12
 #define LED_COUNT (BANDS * 2) // 64 bands × 2 = 128 LEDs
@@ -102,14 +98,12 @@ int main(int argc, char *argv[]) {
   input_open(argc == 2 ? argv[1] : NULL, SAMPLE_RATE);
 
   static FreqBand bands[BANDS];
-  generate_12tet_bands(bands, START_MIDI_NOTE, BANDS, 1.0); // 1 semitone
+  generate_12tet_bands(bands, START_MIDI_NOTE, BANDS, BAND_WIDTH);
 
   static float window[2] = {1.0, 0.5};
 
   static VQsDFT dft_instance;
-  vqsdft_init(&dft_instance, bands, BANDS, window, 2,
-              0.1f, // adds 1/time_res Hz to every band's width
-              SAMPLE_RATE);
+  vqsdft_init(&dft_instance, bands, BANDS, window, 2, TIME_RES, SAMPLE_RATE);
 
   static float samples[BLOCK_SIZE];
 
